@@ -304,7 +304,13 @@ async function call(action, body){
   if(isDemo()){ await new Promise(r => setTimeout(r, 150)); const r = Local.handle(action, body); if(!r.ok) throw new Error(errMsg(r.error)); return r; }
   const res = await fetch(apiUrl(), {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(Object.assign({action, pin: S.pin}, body)), redirect:'follow'});
   let j; try{ j = await res.json(); }catch(e){ throw new Error('서버 응답을 읽지 못했어요. Apps Script 배포 설정(액세스: 모든 사용자)을 확인해 주세요.'); }
-  if(!j.ok) throw new Error(errMsg(j.error));
+  if(!j.ok){
+    if(j.error === 'bad_pin' && S.authed){  /* 서버 PIN이 바뀐 경우: 저장된 옛 PIN을 지우고 로그인 화면으로 */
+      LS.del('att_pin'); SS.del('att_pin'); S.pin = ''; S.authed = false; closeSheet(); setTimeout(render, 0);
+      throw new Error('PIN이 바뀌었어요. 새 PIN으로 다시 로그인해 주세요');
+    }
+    throw new Error(errMsg(j.error));
+  }
   return j;
 }
 async function getPublic(token){
