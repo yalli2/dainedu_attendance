@@ -146,6 +146,14 @@ button{cursor:pointer;border:0;background:none}
 .stgrid button{height:56px;border-radius:12px;border:2px solid var(--line);font-weight:800;font-size:14px;line-height:1.2}
 .stgrid button small{display:block;font-size:11px;font-weight:600;color:var(--sub)}
 .stgrid button.on{border-color:var(--blue);background:#eef4ff;color:var(--blue)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{min-height:58px;border-radius:12px;border:2px solid var(--line);font-weight:800;font-size:15px;line-height:1.25;padding:6px}
+.seg button small{display:block;font-size:11px;font-weight:600;color:var(--sub)}
+.seg button.on{border-color:var(--blue);background:#eef4ff;color:var(--blue)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.presets button{height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:#fff;font-weight:700;font-size:13px}
+.presets button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+[hidden]{display:none!important}
 .subhead{font-size:14px;font-weight:800;margin:16px 0 10px;padding-top:14px;border-top:1px dashed var(--line)}
 .msgbox{width:100%;min-height:150px;border:1px solid var(--line);border-radius:12px;padding:12px;background:#f8f9fc;line-height:1.6;resize:vertical}
 .toggle{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
@@ -290,7 +298,7 @@ function seed(){
     students: [s1, s2, s3],
     payments: [
       {id:'p1', sid:'demo1', date:addDays(t,-24), months:'3', perWeek:'2', sessions:'24', amount:'', memo:'', created: nowStr()},
-      {id:'p2', sid:'demo2', date:addDays(t,-21), months:'1', perWeek:'1', sessions:'4', amount:'', memo:'', created: nowStr()},
+      {id:'p2', sid:'demo2', date:addDays(t,-21), months:'', perWeek:'', sessions:'4', amount:'', memo:'', created: nowStr()},
       {id:'p3', sid:'demo3', date:addDays(t,-2), months:'2', perWeek:'2', sessions:'16', amount:'', memo:'', created: nowStr()}
     ],
     attendance: [
@@ -429,7 +437,7 @@ function stuCard(s, recs){
   return `<div class="card">
     <div class="row"><button class="row sp" style="text-align:left" data-act="open" data-sid="${s.id}">${avatar(s)}<div class="nm">${esc(s.name)}<small>${esc(s.course || '')}${s.teacher ? ' · ' + esc(s.teacher) : ''}</small></div></button><span class="badge ${lv}">${badgeText(sm)}</span></div>
     <div class="pbar ${lv}"><i style="width:${pct}%"></i></div>
-    <div class="meta">총 ${sm.total}회 중 ${sm.used}회 진행${lastPay ? ` · ${esc(lastPay.months)}개월 주${esc(lastPay.perWeek)}회` : ''}</div>
+    <div class="meta">총 ${sm.total}회 중 ${sm.used}회 진행${lastPay ? ` · ${payLabel(lastPay)}` : ''}</div>
     <div class="acts">${acts}</div>
   </div>`;
 }
@@ -477,7 +485,7 @@ function vDetail(sid){
       </div>
     </div>
     <div class="sec"><h3>결제(수강권)</h3><button class="btn sm" data-act="newPay" data-sid="${sid}">+ 추가</button></div>
-    <div class="card" style="padding:4px 14px">${sm.pays.length ? sm.pays.slice().reverse().map(p => `<button class="item" style="width:100%;text-align:left" data-act="editPay" data-id="${p.id}"><span class="d">${fmtD(p.date)}</span><span class="sp">${esc(p.months)}개월 · 주${esc(p.perWeek)}회 · <b>${num(p.sessions)}회</b>${p.memo ? `<br><small class="muted">${esc(p.memo)}</small>` : ''}</span><span class="muted small">${won(p.amount)}</span><span class="chev" style="color:#b6bccb">›</span></button>`).join('') : empty('결제 정보가 없어요', '“+ 추가”로 결제 개월 수를 넣어 주세요.')}</div>
+    <div class="card" style="padding:4px 14px">${sm.pays.length ? sm.pays.slice().reverse().map(p => `<button class="item" style="width:100%;text-align:left" data-act="editPay" data-id="${p.id}"><span class="d">${fmtD(p.date)}</span><span class="sp">${payDesc(p)}${p.memo ? `<br><small class="muted">${esc(p.memo)}</small>` : ''}</span><span class="muted small">${won(p.amount)}</span><span class="chev" style="color:#b6bccb">›</span></button>`).join('') : empty('결제 정보가 없어요', '“+ 추가”로 개월권이나 회차권을 넣어 주세요.')}</div>
     <div class="sec"><h3>출결 기록 <span class="muted small">${sm.att.length}건</span></h3></div>
     <div class="card" style="padding:4px 14px">${att.length ? att.map(a => `<button class="item" style="width:100%;text-align:left" data-act="editRec" data-id="${a.id}"><span class="no">${a._no ? a._no + '회차' : '—'}</span><span class="d">${fmtD(a.date)}</span><span class="sp"><span class="chip ${stOf(a.status).cls}">${stOf(a.status).ic} ${stOf(a.status).t}</span>${a.memo ? `<br><small class="muted">${esc(a.memo)}</small>` : ''}</span><span class="chev" style="color:#b6bccb">›</span></button>`).join('') : empty('아직 출결 기록이 없어요')}</div>
   </section>`;
@@ -545,17 +553,38 @@ function sheetStudent(s){
     <datalist id="courseList">${['스페인어 기초','스페인어 회화','스페인어 기초문법','DELE A1','DELE A2','DELE B1','DELE B2','FLEX 스페인어','SNULT 스페인어','여행 스페인어','영어 회화','영어 문법','방문 수업','출강'].map(c => `<option value="${c}">`).join('')}</datalist>
     <div class="f"><label>학부모·수강생 연락처</label><input id="sContact" inputmode="tel" value="${esc(s.contact)}" placeholder="010-0000-0000"></div>
     <div class="f"><label>내부 메모</label><textarea id="sMemo" placeholder="수업 요일·시간, 특이사항 등">${esc(s.memo)}</textarea></div>
-    ${isNew ? `<div class="subhead">첫 결제(수강권)</div>${payFields({date: today(), months: 1, perWeek: 2})}` : `<label class="toggle" style="margin-bottom:14px"><input type="checkbox" id="sActive" ${s.active !== 'N' ? 'checked' : ''}> 수강 중 (끄면 출석 체크 목록에서 숨겨져요)</label>`}
+    ${isNew ? `<div class="subhead">첫 결제(수강권)</div>${payFields({kind:'M', date: today(), months: 1, perWeek: 2})}` : `<label class="toggle" style="margin-bottom:14px"><input type="checkbox" id="sActive" ${s.active !== 'N' ? 'checked' : ''}> 수강 중 (끄면 출석 체크 목록에서 숨겨져요)</label>`}
     <div class="g2">${isNew ? '<button class="btn ghost" data-act="close">취소</button>' : `<button class="btn danger" data-act="delStudent" data-sid="${s.id}">삭제</button>`}<button class="btn primary" data-act="saveStudent" ${isNew ? '' : `data-sid="${s.id}"`}>저장</button></div>`);
 }
+/* 수강권 종류: 개월권(M) = 결제 개월 수 × 주 횟수 / 회차권(S) = 정해진 횟수. 회차권은 months·perWeek를 비워 저장 */
+const isSessPass = p => !!p && !num(p.months);
+const payLabel = p => isSessPass(p) ? `회차권 ${num(p.sessions)}회` : `${esc(p.months)}개월 주${esc(p.perWeek)}회`;
+const payDesc = p => isSessPass(p) ? `<span class="chip b" style="padding:2px 8px">회차권</span> <b>${num(p.sessions)}회</b>` : `<span class="chip g" style="padding:2px 8px">개월권</span> ${esc(p.months)}개월 · 주${esc(p.perWeek)}회 · <b>${num(p.sessions)}회</b>`;
+const SESS_PRESETS = [4, 8, 10, 12, 16, 20, 24, 30];
 function payFields(p){
-  const sess = p.sessions != null ? p.sessions : num(p.months) * num(p.perWeek) * 4;
-  return `<div class="g3">
-      <div class="f"><label>결제 개월 수</label><select id="pMonths" data-calc>${[1,2,3,4,5,6,7,8,9,10,11,12].map(n => `<option ${num(p.months) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-      <div class="f"><label>주 수업 횟수</label><select id="pPerWeek" data-calc>${[1,2,3,4,5].map(n => `<option ${num(p.perWeek) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-      <div class="f"><label>총 수업 횟수</label><input id="pSessions" inputmode="numeric" value="${esc(sess)}"></div>
+  const kind = p.kind || (p.id && isSessPass(p) ? 'S' : 'M');
+  const months = num(p.months) || 1, perWeek = num(p.perWeek) || 2;
+  const sessM = kind === 'M' && p.sessions != null ? p.sessions : months * perWeek * 4;
+  const sessS = kind === 'S' && p.sessions != null ? p.sessions : 10;
+  return `<div class="f"><label>수강권 종류</label>
+      <div class="seg" id="payKind">
+        <button class="${kind === 'M' ? 'on' : ''}" data-act="payKind" data-k="M">📅 개월권<small>결제 개월 수 × 주 횟수</small></button>
+        <button class="${kind === 'S' ? 'on' : ''}" data-act="payKind" data-k="S">🎟 회차권<small>정해진 수업 횟수</small></button>
+      </div></div>
+    <div id="kindM" ${kind === 'S' ? 'hidden' : ''}>
+      <div class="g3">
+        <div class="f"><label>결제 개월 수</label><select id="pMonths" data-calc>${[1,2,3,4,5,6,7,8,9,10,11,12].map(n => `<option ${months === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+        <div class="f"><label>주 수업 횟수</label><select id="pPerWeek" data-calc>${[1,2,3,4,5].map(n => `<option ${perWeek === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+        <div class="f"><label>총 수업 횟수</label><input id="pSessions" inputmode="numeric" value="${esc(sessM)}"></div>
+      </div>
+      <div class="f" style="margin-top:-6px"><div class="hint">개월 수 × 주 횟수 × 4주로 자동 계산돼요. 실제 횟수가 다르면 직접 고쳐 주세요.</div></div>
     </div>
-    <div class="f" style="margin-top:-6px"><div class="hint">개월 수 × 주 횟수 × 4주로 자동 계산돼요. 실제 횟수가 다르면 직접 고쳐 주세요.</div></div>
+    <div id="kindS" ${kind === 'M' ? 'hidden' : ''}>
+      <div class="f"><label>수업 횟수</label>
+        <div class="presets">${SESS_PRESETS.map(n => `<button class="${num(sessS) === n ? 'on' : ''}" data-act="pickSess" data-n="${n}">${n}회</button>`).join('')}</div>
+        <input id="pSessS" inputmode="numeric" value="${esc(sessS)}" placeholder="직접 입력 (예: 15)">
+        <div class="hint">기간과 상관없이 정해진 횟수를 다 쓰면 끝나는 수강권이에요.</div></div>
+    </div>
     <div class="g2">
       <div class="f"><label>결제일(시작일)</label><input type="date" id="pDate" value="${esc(p.date || today())}"></div>
       <div class="f"><label>금액 (선택·학부모 비공개)</label><input id="pAmount" inputmode="numeric" value="${esc(p.amount || '')}" placeholder="예: 480000"></div>
@@ -563,14 +592,18 @@ function payFields(p){
     <div class="f"><label>메모 (선택)</label><input id="pMemo" value="${esc(p.memo || '')}" placeholder="예: 겨울 프로모션 1+1"></div>`;
 }
 function readPay(){
-  const sessions = Math.max(0, Math.round(num($('#pSessions').value)));
-  if(!sessions) { toast('총 수업 횟수를 입력해 주세요'); return null; }
-  return {date: $('#pDate').value || today(), months: $('#pMonths').value, perWeek: $('#pPerWeek').value, sessions: String(sessions), amount: String(num($('#pAmount').value) || ''), memo: $('#pMemo').value.trim()};
+  const kind = ($('#payKind .on') || {dataset:{k:'M'}}).dataset.k;
+  const sessions = Math.max(0, Math.round(num($(kind === 'S' ? '#pSessS' : '#pSessions').value)));
+  if(!sessions) { toast('수업 횟수를 입력해 주세요'); return null; }
+  const base = {date: $('#pDate').value || today(), sessions: String(sessions), amount: String(num($('#pAmount').value) || ''), memo: $('#pMemo').value.trim()};
+  return kind === 'S' ? Object.assign(base, {months:'', perWeek:''}) : Object.assign(base, {months: $('#pMonths').value, perWeek: $('#pPerWeek').value});
 }
 function sheetPay(sid, p){
   S.form = {sid, id: p ? p.id : null, auto: !p};
+  const last = summary(sid).pays.slice(-1)[0];
+  const def = isSessPass(last) ? {kind:'S', sessions: last.sessions, date: today()} : {kind:'M', date: today(), months: 1, perWeek: (last || {}).perWeek || 2};
   openSheet(`<h3>${esc(stu(sid).name)} · 결제 ${p ? '수정' : '추가'}<button data-act="close">×</button></h3>
-    ${payFields(p || {date: today(), months: 1, perWeek: (summary(sid).pays.slice(-1)[0] || {}).perWeek || 2})}
+    ${payFields(p || def)}
     <div class="g2">${p ? `<button class="btn danger" data-act="delPay" data-id="${p.id}">삭제</button>` : '<button class="btn ghost" data-act="close">취소</button>'}<button class="btn primary" data-act="savePay">저장</button></div>`);
 }
 function parentMsg(sid, date){
@@ -685,6 +718,11 @@ const A = {
     const id = el.dataset.id; if(!confirm('이 결제 기록을 삭제할까요? 총 수업 횟수가 줄어들어요.')) return; closeSheet();
     try{ await mutate('deletePayment', {id}, d => { d.payments = d.payments.filter(x => x.id !== id); }); toast('삭제했어요'); }catch(e){}
   },
+  payKind(el){
+    document.querySelectorAll('#payKind button').forEach(b => b.classList.toggle('on', b === el));
+    $('#kindM').hidden = el.dataset.k !== 'M'; $('#kindS').hidden = el.dataset.k !== 'S';
+  },
+  pickSess(el){ $('#pSessS').value = el.dataset.n; document.querySelectorAll('.presets button').forEach(b => b.classList.toggle('on', b === el)); },
   msg(el){ $('#toast').classList.remove('show'); sheetMsg(el.dataset.sid, el.dataset.date || null); },
   async copyMsg(){ toast(await copy($('#msgText').value) ? '복사했어요. 카톡에 붙여 넣으세요' : '복사하지 못했어요. 길게 눌러 복사해 주세요'); },
   async shareMsg(){
@@ -722,6 +760,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   if(e.target.id === 'q'){ S.q = e.target.value; $('#todayList').innerHTML = todayList(); }
+  if(e.target.id === 'pSessS'){ const v = num(e.target.value); document.querySelectorAll('.presets button').forEach(b => b.classList.toggle('on', num(b.dataset.n) === v)); }
 });
 document.addEventListener('change', e => {
   const t = e.target;
@@ -762,7 +801,7 @@ function vParent(r){
     <div class="card" style="padding:4px 14px">${att.length ? att.map(a => `<div class="item"><span class="no">${a._no ? a._no + '회차' : '—'}</span><span class="d sp">${fmtD(a.date)}</span><span class="chip ${stOf(a.status).cls}">${stOf(a.status).ic} ${stOf(a.status).t}</span></div>`).join('') : empty('아직 출결 기록이 없어요')}</div>
     <p class="small muted" style="margin:6px 4px 0">‘연기·휴강’은 수업 횟수에서 차감되지 않아요.</p>
     <div class="sec"><h3>수강 등록</h3></div>
-    <div class="card" style="padding:4px 14px">${sm.pays.length ? sm.pays.slice().reverse().map(p => `<div class="item"><span class="d">${fmtD(p.date)}</span><span class="sp">${esc(p.months)}개월 · 주${esc(p.perWeek)}회</span><b>${num(p.sessions)}회</b></div>`).join('') : empty('등록 정보가 없어요')}</div>
+    <div class="card" style="padding:4px 14px">${sm.pays.length ? sm.pays.slice().reverse().map(p => `<div class="item"><span class="d">${fmtD(p.date)}</span><span class="sp">${isSessPass(p) ? '회차권' : `${esc(p.months)}개월 · 주${esc(p.perWeek)}회`}</span><b>${num(p.sessions)}회</b></div>`).join('') : empty('등록 정보가 없어요')}</div>
     <button class="btn block ghost" style="margin-top:14px" onclick="location.reload()">↻ 새로고침</button>
   </section>` + foot();
 }
