@@ -10,7 +10,7 @@ const ADMIN_PIN = 'CHANGE_ME';
 // ▲▲▲
 
 const TABLES = {
-  students:   ['id', 'token', 'name', 'course', 'teacher', 'contact', 'memo', 'active', 'created'],
+  students:   ['id', 'token', 'name', 'course', 'teacher', 'contact', 'memo', 'active', 'created', 'schedule'],
   payments:   ['id', 'sid', 'date', 'months', 'perWeek', 'sessions', 'amount', 'memo', 'created'],
   attendance: ['id', 'sid', 'date', 'status', 'memo', 'created']
 };
@@ -110,7 +110,7 @@ function studentView_(token) {
   if (!s) return { ok: false, error: 'not_found' };
   return {
     ok: true,
-    student: { name: s.name, course: s.course, teacher: s.teacher, active: s.active },
+    student: { name: s.name, course: s.course, teacher: s.teacher, active: s.active, schedule: s.schedule },
     payments: rows_('payments').filter(r => r.sid === s.id).map(r => ({ date: r.date, months: r.months, perWeek: r.perWeek, sessions: r.sessions })),
     attendance: rows_('attendance').filter(r => r.sid === s.id).map(r => ({ date: r.date, status: r.status, created: r.created }))
   };
@@ -139,6 +139,11 @@ function sheet_(name) {
     sh.getRange(1, 1, sh.getMaxRows(), h.length).setNumberFormat('@');  // 모든 값을 글자로 저장(날짜 자동변환 방지)
     sh.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight('bold').setBackground('#eef3ff');
     sh.setFrozenRows(1);
+  } else if (sh.getLastColumn() < TABLES[name].length) {
+    // 새 칸(예: 수업 일정 schedule)이 추가된 경우 머리글을 채워 넣음
+    const h = TABLES[name];
+    sh.getRange(1, 1, sh.getMaxRows(), h.length).setNumberFormat('@');
+    sh.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight('bold').setBackground('#eef3ff');
   }
   return sh;
 }

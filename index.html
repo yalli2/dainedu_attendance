@@ -154,6 +154,16 @@ button{cursor:pointer;border:0;background:none}
 .presets button{height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:#fff;font-weight:700;font-size:13px}
 .presets button.on{background:var(--blue);border-color:var(--blue);color:#fff}
 [hidden]{display:none!important}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:10px}
+.days button{height:40px;border-radius:10px;border:2px solid var(--line);background:#fff;font-weight:800}
+.days button.on{border-color:var(--blue);background:var(--blue);color:#fff}
+.slot{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.slot b{width:28px;text-align:center;color:var(--blue)}
+.slot input{flex:1;height:42px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:#fff;min-width:0}
+.slot span{color:var(--gray)}
+.tm{display:inline-block;font-size:12px;font-weight:800;color:var(--blue);background:#eef4ff;border-radius:6px;padding:1px 7px;margin-bottom:3px}
+.nm .tm{display:block;width:max-content}
+.schline{margin-top:10px;font-size:14px;font-weight:700}
 .subhead{font-size:14px;font-weight:800;margin:16px 0 10px;padding-top:14px;border-top:1px dashed var(--line)}
 .msgbox{width:100%;min-height:150px;border:1px solid var(--line);border-radius:12px;padding:12px;background:#f8f9fc;line-height:1.6;resize:vertical}
 .toggle{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
@@ -246,7 +256,7 @@ const isDemo = () => !apiUrl();
 function publicView(s, db){
   return {
     ok: true,
-    student: {name: s.name, course: s.course, teacher: s.teacher, active: s.active},
+    student: {name: s.name, course: s.course, teacher: s.teacher, active: s.active, schedule: s.schedule},
     payments: db.payments.filter(p => p.sid === s.id).map(p => ({date: p.date, months: p.months, perWeek: p.perWeek, sessions: p.sessions})),
     attendance: db.attendance.filter(a => a.sid === s.id).map(a => ({date: a.date, status: a.status, created: a.created}))
   };
@@ -290,10 +300,11 @@ const Local = {
   }
 };
 function seed(){
+  const wd = new Date().getDay();
   const t = today(), mk = (sid, n, status) => ({id: rid(10), sid, date: addDays(t, n), status: status || 'P', memo: '', created: nowStr()});
-  const s1 = {id:'demo1', token:'demo-seoyeon', name:'김서연', course:'스페인어 (DELE A2)', teacher:'후안샘', contact:'010-0000-0001', memo:'', active:'Y', created: nowStr()};
-  const s2 = {id:'demo2', token:'demo-junho', name:'이준호', course:'영어 회화', teacher:'후안샘', contact:'010-0000-0002', memo:'', active:'Y', created: nowStr()};
-  const s3 = {id:'demo3', token:'demo-haeun', name:'박하은', course:'스페인어 기초문법', teacher:'후안샘', contact:'010-0000-0003', memo:'', active:'Y', created: nowStr()};
+  const s1 = {id:'demo1', token:'demo-seoyeon', name:'김서연', course:'스페인어 (DELE A2)', teacher:'후안샘', contact:'010-0000-0001', memo:'', schedule:`${wd}@16:00-17:00;${(wd+3)%7}@16:00-17:00`, active:'Y', created: nowStr()};
+  const s2 = {id:'demo2', token:'demo-junho', name:'이준호', course:'영어 회화', teacher:'후안샘', contact:'010-0000-0002', memo:'', schedule:`${wd}@19:00-20:00`, active:'Y', created: nowStr()};
+  const s3 = {id:'demo3', token:'demo-haeun', name:'박하은', course:'스페인어 기초문법', teacher:'후안샘', contact:'010-0000-0003', memo:'', schedule:`${(wd+1)%7}@18:00-19:00;${(wd+4)%7}@18:00-19:00`, active:'Y', created: nowStr()};
   return {
     students: [s1, s2, s3],
     payments: [
@@ -406,13 +417,14 @@ function vLogin(){
   </div></div>`;
 }
 function vToday(){
-  const list = S.data.students.filter(s => s.active !== 'N');
   const recs = S.data.attendance.filter(a => a.date === S.date);
+  const all = S.data.students.filter(s => s.active !== 'N');
+  const list = all.some(s => slotOn(s, S.date)) ? all.filter(s => slotOn(s, S.date) || recs.some(r => r.sid === s.id)) : all;
   const done = list.filter(s => recs.some(r => r.sid === s.id)).length;
   return `<section class="pg">
     <div class="datebar"><button class="nav" data-act="day" data-d="-1" aria-label="이전 날">‹</button><input type="date" id="dateInp" value="${S.date}"><button class="nav" data-act="day" data-d="1" aria-label="다음 날">›</button></div>
     <div class="daysum"><b>${fmtLong(S.date)}</b>${S.date !== today() ? '<button class="btn sm ghost" data-act="today">오늘로</button>' : ''}</div>
-    <div class="notice ${done === list.length && list.length ? 'ok' : 'info'} small">체크 완료 <b>${done}</b> / ${list.length}명 · 수업 후 <b>출석 체크</b>를 누르면 남은 횟수가 바로 줄어요.</div>
+    <div class="notice ${done === list.length && list.length ? 'ok' : 'info'} small">${dayName(pd(S.date).getDay())}요일 수업 체크 <b>${done}</b> / ${list.length}명 · 수업 후 <b>출석 체크</b>를 누르면 남은 횟수가 바로 줄어요.</div>
     <input class="search" id="q" placeholder="이름·과목 검색" value="${esc(S.q)}">
     <div id="todayList">${todayList()}</div>
   </section>`;
@@ -420,22 +432,31 @@ function vToday(){
 function todayList(){
   const q = S.q.trim();
   const recs = S.data.attendance.filter(a => a.date === S.date);
-  let list = S.data.students.filter(s => s.active !== 'N' && (!q || (s.name + ' ' + (s.course||'') + ' ' + (s.teacher||'')).includes(q)));
-  list.sort((a,b) => a.name.localeCompare(b.name, 'ko'));  /* 순서 고정: 체크 후 카드가 움직이면 다른 학생을 잘못 누를 수 있음 */
+  const base = S.data.students.filter(s => s.active !== 'N' && (!q || (s.name + ' ' + (s.course||'') + ' ' + (s.teacher||'')).includes(q)));
   if(!S.data.students.length) return empty('아직 등록된 수강생이 없어요', '<br><button class="btn primary" style="margin-top:12px" data-act="newStudent">+ 첫 수강생 등록</button>');
-  if(!list.length) return empty('검색 결과가 없어요');
-  return list.map(s => stuCard(s, recs.filter(r => r.sid === s.id))).join('');
+  /* 오늘 수업: 그 요일에 수업이 잡힌 학생 + 그날 출결이 이미 있는 학생(보강 등), 시작 시간순 */
+  const dayList = base.filter(s => slotOn(s, S.date) || recs.some(r => r.sid === s.id))
+    .sort((a,b) => ((slotOn(a, S.date) || {}).s || '99').localeCompare((slotOn(b, S.date) || {}).s || '99') || a.name.localeCompare(b.name, 'ko'));
+  const allList = base.slice().sort((a,b) => a.name.localeCompare(b.name, 'ko'));
+  const anySch = S.data.students.some(s => parseSch(s.schedule).length);
+  const mode = S.tf || (anySch ? 'day' : 'all');
+  const list = mode === 'day' ? dayList : allList;  /* 순서 고정: 체크 후 카드가 움직이지 않음 */
+  const tabs = `<div class="filters"><button class="${mode === 'day' ? 'on' : ''}" data-act="tfilter" data-f="day">${dayName(pd(S.date).getDay())}요일 수업 ${dayList.length}</button><button class="${mode === 'all' ? 'on' : ''}" data-act="tfilter" data-f="all">전체 수강생 ${allList.length}</button></div>`;
+  if(!list.length) return tabs + (mode === 'day' && !q ? empty(`${dayName(pd(S.date).getDay())}요일에 잡힌 수업이 없어요`, '<br>보강 등은 ‘전체 수강생’에서 체크하세요.') : empty('검색 결과가 없어요'));
+  const noSch = base.filter(s => !parseSch(s.schedule).length).length;
+  return tabs + list.map(s => stuCard(s, recs.filter(r => r.sid === s.id))).join('') + (mode === 'day' && noSch ? `<p class="small muted" style="text-align:center;margin:4px 0 12px">수업 요일이 정해지지 않은 학생 ${noSch}명은 ‘전체 수강생’에 있어요.</p>` : '');
 }
 function stuCard(s, recs){
   const sm = summary(s.id), lv = level(sm), pct = sm.total ? Math.min(100, sm.used / sm.total * 100) : 0;
   const lastPay = sm.pays[sm.pays.length - 1];
+  const slot = slotOn(s, S.date);
   const acts = recs.length
     ? `<div class="done">${recs.map(r => `<button class="chip ${stOf(r.status).cls}" data-act="editRec" data-id="${r.id}">${stOf(r.status).ic} ${stOf(r.status).t}${stOf(r.status).d ? ` · ${r._no}회차` : ''}</button>`).join('')}</div>
        <button class="btn sm" data-act="msg" data-sid="${s.id}" data-date="${S.date}">📩 안내문</button>
        <button class="btn sm ghost" data-act="undo" data-id="${recs[recs.length-1].id}">취소</button>`
     : `<button class="btn-check" data-act="check" data-sid="${s.id}">출석 체크</button><button class="btn-more" data-act="more" data-sid="${s.id}" aria-label="다른 출결">⋯</button>`;
   return `<div class="card">
-    <div class="row"><button class="row sp" style="text-align:left" data-act="open" data-sid="${s.id}">${avatar(s)}<div class="nm">${esc(s.name)}<small>${esc(s.course || '')}${s.teacher ? ' · ' + esc(s.teacher) : ''}</small></div></button><span class="badge ${lv}">${badgeText(sm)}</span></div>
+    <div class="row"><button class="row sp" style="text-align:left" data-act="open" data-sid="${s.id}">${avatar(s)}<div class="nm">${slot && tRange(slot) ? `<span class="tm">🕖 ${tRange(slot)}</span>` : ''}${esc(s.name)}<small>${esc(s.course || '')}${s.teacher ? ' · ' + esc(s.teacher) : ''}</small></div></button><span class="badge ${lv}">${badgeText(sm)}</span></div>
     <div class="pbar ${lv}"><i style="width:${pct}%"></i></div>
     <div class="meta">총 ${sm.total}회 중 ${sm.used}회 진행${lastPay ? ` · ${payLabel(lastPay)}` : ''}</div>
     <div class="acts">${acts}</div>
@@ -458,7 +479,7 @@ function vStudents(){
   return `<section class="pg">
     <div class="row" style="margin-bottom:12px"><h2 class="h2 sp" style="margin:0">수강생</h2><button class="btn primary sm" data-act="newStudent">+ 새 수강생</button></div>
     <div class="filters">${F.map(([k,l]) => `<button class="${S.filter === k ? 'on' : ''}" data-act="filter" data-f="${k}">${l} ${cnt(k)}</button>`).join('')}</div>
-    <div class="card" style="padding:4px 14px">${list.length ? list.map(s => { const sm = summary(s.id); return `<button class="lrow" data-act="open" data-sid="${s.id}">${avatar(s)}<div class="nm sp">${esc(s.name)}<small>${esc(s.course||'')} · 총 ${sm.total}회 중 ${sm.used}회</small></div><span class="badge ${level(sm)}">${badgeText(sm)}</span><span class="chev">›</span></button>`; }).join('') : empty('해당하는 수강생이 없어요')}</div>
+    <div class="card" style="padding:4px 14px">${list.length ? list.map(s => { const sm = summary(s.id); return `<button class="lrow" data-act="open" data-sid="${s.id}">${avatar(s)}<div class="nm sp">${esc(s.name)}<small>${esc(s.course||'')}${fmtSch(s.schedule) ? ' · ' + fmtSch(s.schedule) : ''} · 총 ${sm.total}회 중 ${sm.used}회</small></div><span class="badge ${level(sm)}">${badgeText(sm)}</span><span class="chev">›</span></button>`; }).join('') : empty('해당하는 수강생이 없어요')}</div>
   </section>`;
 }
 function vDetail(sid){
@@ -470,6 +491,7 @@ function vDetail(sid){
     <button class="back" data-act="back">‹ 목록</button>
     <div class="card">
       <div class="row">${avatar(s)}<div class="nm sp">${esc(s.name)} ${s.active === 'N' ? '<span class="chip n" style="vertical-align:middle">수강 종료</span>' : ''}<small>${esc(s.course||'')}${s.teacher ? ' · ' + esc(s.teacher) : ''}${s.contact ? ' · ' + esc(s.contact) : ''}</small></div><button class="btn sm ghost" data-act="editStudent" data-sid="${sid}">수정</button></div>
+      <div class="schline">${fmtSch(s.schedule) ? `🗓 매주 ${fmtSch(s.schedule)}` : '<span class="muted">🗓 수업 요일 미지정 · ‘수정’에서 정할 수 있어요</span>'}</div>
       <div class="big" style="margin-top:16px">
         <div class="ring" style="--p:${pct};--c:${c}"><div><span><small>남은 수업</small><b>${sm.total ? sm.remain : '-'}</b></span></div></div>
         <div class="stats"><div><b>${sm.total}</b><span>총 횟수</span></div><div><b>${sm.used}</b><span>진행</span></div><div><b style="color:${c}">${sm.remain}</b><span>남음</span></div></div>
@@ -544,6 +566,7 @@ function sheetRecord(sid, rec){
 function sheetStudent(s){
   const isNew = !s;
   s = s || {name:'', course:'', teacher:'', contact:'', memo:'', active:'Y'};
+  S.form = {sch: parseSch(s.schedule)};
   openSheet(`<h3>${isNew ? '새 수강생 등록' : '수강생 정보 수정'}<button data-act="close">×</button></h3>
     <div class="f"><label>이름 *</label><input id="sName" value="${esc(s.name)}" placeholder="예: 홍길동"></div>
     <div class="g2">
@@ -552,9 +575,37 @@ function sheetStudent(s){
     </div>
     <datalist id="courseList">${['스페인어 기초','스페인어 회화','스페인어 기초문법','DELE A1','DELE A2','DELE B1','DELE B2','FLEX 스페인어','SNULT 스페인어','여행 스페인어','영어 회화','영어 문법','방문 수업','출강'].map(c => `<option value="${c}">`).join('')}</datalist>
     <div class="f"><label>학부모·수강생 연락처</label><input id="sContact" inputmode="tel" value="${esc(s.contact)}" placeholder="010-0000-0000"></div>
-    <div class="f"><label>내부 메모</label><textarea id="sMemo" placeholder="수업 요일·시간, 특이사항 등">${esc(s.memo)}</textarea></div>
+    <div class="subhead">수업 요일·시간</div>
+    <div class="days">${DAYS.map(([d,l]) => `<button class="${(S.form.sch || []).some(x => x.d === d) ? 'on' : ''}" data-act="toggleDay" data-d="${d}">${l}</button>`).join('')}</div>
+    <div id="slotRows">${schRows()}</div>
+    <div class="f"><label>내부 메모</label><textarea id="sMemo" placeholder="특이사항, 수업 장소 등">${esc(s.memo)}</textarea></div>
     ${isNew ? `<div class="subhead">첫 결제(수강권)</div>${payFields({kind:'M', date: today(), months: 1, perWeek: 2})}` : `<label class="toggle" style="margin-bottom:14px"><input type="checkbox" id="sActive" ${s.active !== 'N' ? 'checked' : ''}> 수강 중 (끄면 출석 체크 목록에서 숨겨져요)</label>`}
     <div class="g2">${isNew ? '<button class="btn ghost" data-act="close">취소</button>' : `<button class="btn danger" data-act="delStudent" data-sid="${s.id}">삭제</button>`}<button class="btn primary" data-act="saveStudent" ${isNew ? '' : `data-sid="${s.id}"`}>저장</button></div>`);
+}
+/* 수업 일정: "1@19:00-20:00;3@19:00-20:00" (요일 0=일 … 6=토) */
+const DAYS = [['1','월'],['2','화'],['3','수'],['4','목'],['5','금'],['6','토'],['0','일']];
+const dayName = d => (DAYS.find(x => x[0] === String(d)) || ['', ''])[1];
+const dayOrder = d => DAYS.findIndex(x => x[0] === String(d));
+function parseSch(str){
+  return String(str || '').split(';').map(x => x.trim()).filter(Boolean).map(x => { const [d, t] = x.split('@'); const [st, en] = String(t || '').split('-'); return {d: String(d), s: st || '', e: en || ''}; })
+    .filter(x => /^[0-6]$/.test(x.d)).sort((a,b) => dayOrder(a.d) - dayOrder(b.d));
+}
+const joinSch = list => list.map(x => `${x.d}@${x.s || ''}-${x.e || ''}`).join(';');
+const tRange = x => x.s ? (x.e ? `${x.s}–${x.e}` : x.s) : '';
+function fmtSch(str){
+  const sl = parseSch(str); if(!sl.length) return '';
+  const same = sl.every(x => x.s === sl[0].s && x.e === sl[0].e);
+  return same ? `${sl.map(x => dayName(x.d)).join('·')}${tRange(sl[0]) ? ' ' + tRange(sl[0]) : ''}` : sl.map(x => `${dayName(x.d)} ${tRange(x)}`.trim()).join(' · ');
+}
+const slotOn = (s, date) => parseSch(s.schedule).find(x => +x.d === pd(date).getDay());
+function schRows(){
+  const sl = S.form.sch || [];
+  return sl.length ? sl.map(x => `<div class="slot" data-d="${x.d}"><b>${dayName(x.d)}</b><input type="time" data-k="s" value="${esc(x.s)}"><span>~</span><input type="time" data-k="e" value="${esc(x.e)}"></div>`).join('')
+    : '<div class="hint" style="margin-bottom:10px">수업 요일을 누르면 시간을 넣을 수 있어요. 정해진 요일이 없으면 비워 두세요.</div>';
+}
+function readSchDom(){
+  const out = []; document.querySelectorAll('#slotRows .slot').forEach(r => out.push({d: r.dataset.d, s: r.querySelector('[data-k=s]').value, e: r.querySelector('[data-k=e]').value}));
+  return out;
 }
 /* 수강권 종류: 개월권(M) = 결제 개월 수 × 주 횟수 / 회차권(S) = 정해진 횟수. 회차권은 months·perWeek를 비워 저장 */
 const isSessPass = p => !!p && !num(p.months);
@@ -647,8 +698,8 @@ const A = {
   },
   logout(){ LS.del('att_pin'); SS.del('att_pin'); S.pin = ''; S.authed = false; S.data = {students:[], payments:[], attendance:[]}; render(); },
   tab(el){ S.tab = el.dataset.tab; S.detail = null; render(); scrollTo(0,0); },
-  day(el){ S.date = addDays(S.date, +el.dataset.d); render(); },
-  today(){ S.date = today(); render(); },
+  day(el){ S.date = addDays(S.date, +el.dataset.d); S.tf = null; render(); },
+  today(){ S.date = today(); S.tf = null; render(); },
   mon(el){ const [y,m] = S.month.split('-').map(Number); const d = new Date(y, m-1 + (+el.dataset.d), 1); S.month = `${d.getFullYear()}-${pad(d.getMonth()+1)}`; render(); },
   filter(el){ S.filter = el.dataset.f; render(); },
   open(el){ S.detail = el.dataset.sid; render(); scrollTo(0,0); },
@@ -694,9 +745,15 @@ const A = {
     const sid = el.dataset.sid;
     const st = Object.assign({}, sid ? stu(sid) : {}, {name, course: $('#sCourse').value.trim(), teacher: $('#sTeacher').value.trim(), contact: $('#sContact').value.trim(), memo: $('#sMemo').value.trim()});
     if(sid) st.active = $('#sActive').checked ? 'Y' : 'N';
+    st.schedule = joinSch(readSchDom());
     let pay = null; if(!sid){ pay = readPay(); if(!pay) return; }
     closeSheet(); setBusy(1);
-    try{ const r = await call('saveStudent', {student: st, payment: pay}); S.data = r.data; if(!sid){ S.detail = r.id; } render(); toast(sid ? '저장했어요' : `${esc(name)} 학생을 등록했어요`); }
+    try{
+      const r = await call('saveStudent', {student: st, payment: pay}); S.data = r.data; if(!sid){ S.detail = r.id; } render();
+      const saved = stu(sid || r.id);
+      if(st.schedule && saved && !saved.schedule) toast('⚠ 수업 요일·시간이 저장되지 않았어요. Apps Script를 새 Code.gs로 바꾸고 새 버전으로 배포해 주세요');
+      else toast(sid ? '저장했어요' : `${esc(name)} 학생을 등록했어요`);
+    }
     catch(e){ toast('저장하지 못했어요 — ' + e.message); }
     finally{ setBusy(-1); }
   },
@@ -718,6 +775,12 @@ const A = {
     const id = el.dataset.id; if(!confirm('이 결제 기록을 삭제할까요? 총 수업 횟수가 줄어들어요.')) return; closeSheet();
     try{ await mutate('deletePayment', {id}, d => { d.payments = d.payments.filter(x => x.id !== id); }); toast('삭제했어요'); }catch(e){}
   },
+  toggleDay(el){
+    const d = el.dataset.d, cur = readSchDom(); const i = cur.findIndex(x => x.d === d);
+    if(i >= 0) cur.splice(i, 1); else { const ref = cur.find(x => x.s) || {}; cur.push({d, s: ref.s || '', e: ref.e || ''}); }
+    S.form.sch = cur.sort((a,b) => dayOrder(a.d) - dayOrder(b.d)); el.classList.toggle('on', i < 0); $('#slotRows').innerHTML = schRows();
+  },
+  tfilter(el){ S.tf = el.dataset.f; $('#todayList').innerHTML = todayList(); },
   payKind(el){
     document.querySelectorAll('#payKind button').forEach(b => b.classList.toggle('on', b === el));
     $('#kindM').hidden = el.dataset.k !== 'M'; $('#kindS').hidden = el.dataset.k !== 'S';
@@ -736,7 +799,7 @@ const A = {
     download(`다인에듀_출결_${S.month}.csv`, [['날짜','학생','과목','담당','출결','차감','메모']].concat(recs.map(r => { const s = stu(r.sid) || {}; return [r.date, s.name, s.course, s.teacher, stOf(r.status).t, stOf(r.status).d ? 1 : 0, r.memo]; })));
   },
   csvStudents(){
-    download(`다인에듀_수강생현황_${today()}.csv`, [['이름','과목','담당','연락처','상태','총 횟수','진행','남은 횟수','학부모 조회 링크']].concat(S.data.students.slice().sort((a,b) => a.name.localeCompare(b.name,'ko')).map(s => { const sm = summary(s.id); return [s.name, s.course, s.teacher, s.contact, s.active === 'N' ? '종료' : '수강중', sm.total, sm.used, sm.remain, parentLink(s.token)]; })));
+    download(`다인에듀_수강생현황_${today()}.csv`, [['이름','과목','담당','연락처','수업 일정','상태','총 횟수','진행','남은 횟수','학부모 조회 링크']].concat(S.data.students.slice().sort((a,b) => a.name.localeCompare(b.name,'ko')).map(s => { const sm = summary(s.id); return [s.name, s.course, s.teacher, s.contact, fmtSch(s.schedule), s.active === 'N' ? '종료' : '수강중', sm.total, sm.used, sm.remain, parentLink(s.token)]; })));
   },
   async testApi(){
     const u = ($('#apiInp').value || '').trim() || CONFIG.API_URL; if(!u){ toast('주소를 입력해 주세요'); return; }
@@ -764,8 +827,9 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
-  if(t.id === 'dateInp' && t.value){ S.date = t.value; render(); }
+  if(t.id === 'dateInp' && t.value){ S.date = t.value; S.tf = null; render(); }
   if(t.id === 'monInp' && t.value){ S.month = t.value; render(); }
+  if(t.closest && t.closest('#slotRows') && t.value){ const k = t.dataset.k; document.querySelectorAll(`#slotRows [data-k=${k}]`).forEach(x => { if(!x.value) x.value = t.value; }); }
   if(t.hasAttribute && t.hasAttribute('data-calc')){ $('#pSessions').value = num($('#pMonths').value) * num($('#pPerWeek').value) * 4; }
 });
 document.addEventListener('keydown', e => {
@@ -790,6 +854,7 @@ function vParent(r){
     <div class="hero">
       <div class="who">${esc(s.name)} 학생</div>
       <div class="crs">${esc(s.course || '')}${s.teacher ? ' · ' + esc(s.teacher) + ' 선생님' : ''}</div>
+      ${fmtSch(s.schedule) ? `<div class="crs">🗓 매주 ${fmtSch(s.schedule)}</div>` : ''}
       <div class="big">
         <div class="ring" style="--p:${pct}"><div><span><small>남은 수업</small><b>${sm.total ? Math.max(sm.remain, 0) : '-'}</b></span></div></div>
         <div class="stats"><div><b>${sm.total}</b><span>총 수업</span></div><div><b>${sm.used}</b><span>진행</span></div><div><b>${Math.max(sm.remain, 0)}</b><span>남음</span></div></div>
