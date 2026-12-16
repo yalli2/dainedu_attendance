@@ -159,7 +159,8 @@ button{cursor:pointer;border:0;background:none}
 .days button.on{border-color:var(--blue);background:var(--blue);color:#fff}
 .slot{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .slot b{width:28px;text-align:center;color:var(--blue)}
-.slot input{flex:1;height:42px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:#fff;min-width:0}
+.slot .hm{flex:1;display:flex;gap:4px;min-width:0}
+.slot select{flex:1;min-width:0;height:42px;border:1px solid var(--line);border-radius:10px;padding:0 4px;background:#fff;font-size:14px}
 .slot span{color:var(--gray)}
 .tm{display:inline-block;font-size:12px;font-weight:800;color:var(--blue);background:#eef4ff;border-radius:6px;padding:1px 7px;margin-bottom:3px}
 .nm .tm{display:block;width:max-content}
@@ -598,13 +599,23 @@ function fmtSch(str){
   return same ? `${sl.map(x => dayName(x.d)).join('·')}${tRange(sl[0]) ? ' ' + tRange(sl[0]) : ''}` : sl.map(x => `${dayName(x.d)} ${tRange(x)}`.trim()).join(' · ');
 }
 const slotOn = (s, date) => parseSch(s.schedule).find(x => +x.d === pd(date).getDay());
+/* 시간 선택: 시(06~23) + 분(10분 간격) 드롭다운 */
+const HOURS = Array.from({length: 18}, (_, i) => pad(i + 6));
+const MINS = ['00','10','20','30','40','50'];
+function hmSel(prefix, val){
+  const [h, m] = String(val || '').split(':');
+  const mm = m != null && m !== '' ? pad(Math.floor(num(m) / 10) * 10) : '';
+  return `<select data-k="${prefix}h"><option value="">시</option>${HOURS.map(x => `<option value="${x}" ${x === h ? 'selected' : ''}>${x}시</option>`).join('')}</select>`
+       + `<select data-k="${prefix}m"><option value="">분</option>${MINS.map(x => `<option value="${x}" ${x === mm ? 'selected' : ''}>${x}분</option>`).join('')}</select>`;
+}
 function schRows(){
   const sl = S.form.sch || [];
-  return sl.length ? sl.map(x => `<div class="slot" data-d="${x.d}"><b>${dayName(x.d)}</b><input type="time" data-k="s" value="${esc(x.s)}"><span>~</span><input type="time" data-k="e" value="${esc(x.e)}"></div>`).join('')
+  return sl.length ? sl.map(x => `<div class="slot" data-d="${x.d}"><b>${dayName(x.d)}</b><span class="hm">${hmSel('s', x.s)}</span><span>~</span><span class="hm">${hmSel('e', x.e)}</span></div>`).join('')
     : '<div class="hint" style="margin-bottom:10px">수업 요일을 누르면 시간을 넣을 수 있어요. 정해진 요일이 없으면 비워 두세요.</div>';
 }
 function readSchDom(){
-  const out = []; document.querySelectorAll('#slotRows .slot').forEach(r => out.push({d: r.dataset.d, s: r.querySelector('[data-k=s]').value, e: r.querySelector('[data-k=e]').value}));
+  const hm = (r, k) => { const h = r.querySelector(`[data-k=${k}h]`).value, m = r.querySelector(`[data-k=${k}m]`).value; return h ? `${h}:${m || '00'}` : ''; };
+  const out = []; document.querySelectorAll('#slotRows .slot').forEach(r => out.push({d: r.dataset.d, s: hm(r, 's'), e: hm(r, 'e')}));
   return out;
 }
 /* 수강권 종류: 개월권(M) = 결제 개월 수 × 주 횟수 / 회차권(S) = 정해진 횟수. 회차권은 months·perWeek를 비워 저장 */
@@ -829,7 +840,23 @@ document.addEventListener('change', e => {
   const t = e.target;
   if(t.id === 'dateInp' && t.value){ S.date = t.value; S.tf = null; render(); }
   if(t.id === 'monInp' && t.value){ S.month = t.value; render(); }
-  if(t.closest && t.closest('#slotRows') && t.value){ const k = t.dataset.k; document.querySelectorAll(`#slotRows [data-k=${k}]`).forEach(x => { if(!x.value) x.value = t.value; }); }
+  if(t.closest && t.closest('#slotRows')){
+    const row = t.closest('.slot'), k = t.dataset.k, g = (r, q) => r.querySelector(`[data-k=${q}]`);
+    row.dataset.copied = '0';                                   /* 직접 고친 요일은 더 이상 자동으로 바뀌지 않음 */
+    if(k === 'sh' && t.value && !g(row,'sm').value) g(row,'sm').value = '00';
+    if(k === 'eh' && t.value && !g(row,'em').value) g(row,'em').value = '00';
+    if(k[0] === 'e') row.dataset.endAuto = '0';                 /* 끝 시간을 직접 고르면 고정 */
+    else if(row.dataset.endAuto !== '0' && g(row,'sh').value){  /* 끝 시간은 시작 + 1시간으로 자동 */
+      const h = num(g(row,'sh').value) + 1;
+      if(h <= 23){ g(row,'eh').value = pad(h); g(row,'em').value = g(row,'sm').value || '00'; row.dataset.endAuto = '1'; }
+    }
+    /* 아직 비어 있거나 자동으로 채운 다른 요일에는 같은 시간을 넣음 */
+    document.querySelectorAll('#slotRows .slot').forEach(r => {
+      if(r === row) return;
+      const blank = !g(r,'sh').value && !g(r,'eh').value;
+      if(blank || r.dataset.copied === '1'){ ['sh','sm','eh','em'].forEach(q => { g(r,q).value = g(row,q).value; }); r.dataset.copied = '1'; r.dataset.endAuto = row.dataset.endAuto; }
+    });
+  }
   if(t.hasAttribute && t.hasAttribute('data-calc')){ $('#pSessions').value = num($('#pMonths').value) * num($('#pPerWeek').value) * 4; }
 });
 document.addEventListener('keydown', e => {
